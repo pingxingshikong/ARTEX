@@ -18,6 +18,12 @@ if [ -s "$HOME/.nvm/nvm.sh" ]; then
   . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1 || true
 fi
 
+# Without the Xcode command line tools, git on macOS is only a stub, and
+# `go build` fails while stamping VCS info; turn that off in that case.
+if [ "$(uname -s)" = "Darwin" ] && ! xcode-select -p >/dev/null 2>&1; then
+  export GOFLAGS="${GOFLAGS:+$GOFLAGS }-buildvcs=false"
+fi
+
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 lock="$PWD/.artex-remote-build.lock"

@@ -33,6 +33,18 @@ die() { printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 host="${ARTEX_BUILD_HOST:-buildmac}"
+
+# Stamp the version and revision from the local checkout so the build host does
+# not need a working git (a build host without Xcode command line tools only
+# has the /usr/bin/git stub).
+if [ -z "${ARTEX_BUILD_VERSION:-}" ] || [ -z "${ARTEX_REVISION:-}" ]; then
+  if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    [ -n "${ARTEX_BUILD_VERSION:-}" ] || ARTEX_BUILD_VERSION="$(git -C "$root" describe --tags --always --dirty 2>/dev/null || true)"
+    [ -n "${ARTEX_REVISION:-}" ] || ARTEX_REVISION="$(git -C "$root" rev-parse HEAD 2>/dev/null || true)"
+  fi
+fi
+[ -n "${ARTEX_BUILD_VERSION:-}" ] && export ARTEX_BUILD_VERSION
+[ -n "${ARTEX_REVISION:-}" ] && export ARTEX_REVISION
 user="${ARTEX_BUILD_USER:-}"
 port="${ARTEX_BUILD_PORT:-}"
 remote_dir="${ARTEX_BUILD_REMOTE_DIR:-~/artex-build}"
@@ -85,12 +97,13 @@ if [ "${ARTEX_BUILD_SKIP_SYNC:-0}" != "1" ]; then
   rsync -az --delete "${excludes[@]}" -e "$rsh" "$root/" "$dest:$remote_dir_abs/"
 fi
 
-# Forward ARTEX_* build settings (but not our own ARTEX_BUILD_* switches).
+# Forward ARTEX_* build settings; only the options handled on this side stay
+# local (ARTEX_BUILD_VERSION and ARTEX_BUILD_FORCE_NPM go to the build host).
 quote() { printf '%q' "$1"; }
 cmd="cd $(quote "$remote_dir_abs") && env"
 while IFS= read -r name; do
   case "$name" in
-    ARTEX_BUILD_*) continue ;;
+    ARTEX_BUILD_HOST|ARTEX_BUILD_USER|ARTEX_BUILD_PORT|ARTEX_BUILD_REMOTE_DIR|ARTEX_BUILD_SKIP_SYNC) continue ;;
     ARTEX_*) cmd="$cmd $(quote "$name=${!name}")" ;;
   esac
 done < <(compgen -e | sort)
